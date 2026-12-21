@@ -153,27 +153,28 @@ Open each file beside this guide. Blank lines separate ideas. Closing braces, br
 - **L40** Configure a dedicated client with a connection deadline.
 - **L41** Open the connection.
 - **L42** Close it after the test.
-- **L43** Start a transaction to contain test changes.
-- **L44** Guarantee cleanup on failure.
-- **L45** Build a unique identifier using only a fixed prefix and random hex digits.
-- **L46** Create a separate namespace for test tables.
-- **L47** Place test objects first while retaining access to public PostGIS functions.
-- **L48** Apply the real schema in this transaction.
-- **L49** Ensure API writes use the same connection and transaction.
-- **L50** Arrange for Fastify cleanup.
-- **L51** Send the valid evaluation request.
-- **L52** Require a successful response.
-- **L53** Read the three arrays.
-- **L54** Check both rider capacities.
-- **L55** Check restaurant count.
-- **L56** Check customer count.
-- **L57** Use the actual token returned for rider one.
-- **L58** Look up the rider through the protected endpoint.
-- **L59** Match the verified identity to the original rider.
-- **L60** Find pickups within ten metres of the test point. Reversed coordinates would fail.
-- **L61** Require the exact restaurant that was just created.
-- **L62** Run this cleanup whether the assertions pass or fail.
-- **L63** Undo the test schema and its data.
+- **L43** Install PostGIS before the transaction so rollback only removes the test objects. Reusing a connection after dropping the extension can leave stale spatial operators.
+- **L44** Start a transaction to contain test changes.
+- **L45** Guarantee cleanup on failure.
+- **L46** Build a unique identifier using only a fixed prefix and random hex digits.
+- **L47** Create a separate namespace for test tables.
+- **L48** Place test objects first while retaining access to public PostGIS functions.
+- **L49** Apply the real schema in this transaction.
+- **L50** Ensure API writes use the same connection and transaction.
+- **L51** Arrange for Fastify cleanup.
+- **L52** Send the valid evaluation request.
+- **L53** Require a successful response.
+- **L54** Read the three arrays.
+- **L55** Check both rider capacities.
+- **L56** Check restaurant count.
+- **L57** Check customer count.
+- **L58** Use the actual token returned for rider one.
+- **L59** Look up the rider through the protected endpoint.
+- **L60** Match the verified identity to the original rider.
+- **L61** Find pickups within ten metres of the test point. Reversed coordinates would fail.
+- **L62** Require the exact restaurant that was just created.
+- **L63** Run this cleanup whether the assertions pass or fail.
+- **L64** Undo the test schema and its data.
 
 ### migrations/001.sql • M1 and the M3 spatial foundation
 

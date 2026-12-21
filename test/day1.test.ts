@@ -40,6 +40,7 @@ test('cloud actor creation and restaurant proximity', async t => {
   const db = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 10000 })
   await db.connect()
   t.after(() => db.end())
+  await db.query('CREATE EXTENSION IF NOT EXISTS postgis')
   await db.query('BEGIN')
   try {
     const schema = 'test_' + randomBytes(8).toString('hex')
