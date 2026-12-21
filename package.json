@@ -1,0 +1,26 @@
+{
+  "name": "tomato-dispatch",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.ts",
+    "check": "tsc --noEmit",
+    "test": "node --env-file-if-exists=.env --test test/*.test.ts",
+    "dev": "node --env-file-if-exists=.env server.ts --dev"
+  },
+  "dependencies": {
+    "@fastify/jwt": "^10.2.9",
+    "@fastify/swagger": "^9.10.0",
+    "@fastify/swagger-ui": "^6.1.5",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "typescript": "5.9"
+  }
+}
