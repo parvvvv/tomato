@@ -10,7 +10,7 @@ const url = '/api/eval/actors'
 const payload = { riders: 2, restaurants: 1, customers: 1, near: { lat: 28.6, lng: 77.2 }, rider_capacity: 2 }
 
 test('roles, documentation and evaluation access', async t => {
-  const app = await buildApp(async () => {}, secret, false)
+  const app = await buildApp(async () => ({ rows: [] }), secret, false)
   t.after(() => app.close())
   assert.equal((await app.inject({ method: 'POST', url, payload })).statusCode, 404)
   assert.equal((await app.inject('/api/me')).statusCode, 401)

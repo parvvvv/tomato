@@ -4,7 +4,10 @@ import swagger from '@fastify/swagger'
 import swaggerUI from '@fastify/swagger-ui'
 import { registerActors, type Query } from './actors.ts'
 
-export async function buildApp(query: Query, secret: string, enableEval: boolean) {
+import { registerOrders } from './orders.ts'
+import { registerPayments } from './payments.ts'
+
+export async function buildApp(query: Query, secret: string, enableEval: boolean, webhookSecret?: string) {
   if (secret.length < 32) throw new Error('JWT_SECRET needs at least 32 characters')
   const app = Fastify({ ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   await app.register(jwt, { secret, sign: { expiresIn: '24h' } })
@@ -42,5 +45,7 @@ export async function buildApp(query: Query, secret: string, enableEval: boolean
     await query('SELECT postgis_version()', [])
     return { postgis: true }
   })
+  registerOrders(app, query)
+  if (webhookSecret) await app.register(child => registerPayments(child, query, webhookSecret))
   return app
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 
-export type Query = (sql: string, values: unknown[]) => Promise<unknown>
+export type Query = (sql: string, values: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>
 type Batch = {
   riders: number
   restaurants: number

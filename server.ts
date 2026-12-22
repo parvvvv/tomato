@@ -5,9 +5,13 @@ import { buildApp } from './src/app.ts'
 const { DATABASE_URL, JWT_SECRET, ENABLE_EVAL, PORT } = process.env
 if (!DATABASE_URL) throw new Error('Set DATABASE_URL to your cloud PostgreSQL URL')
 const pool = new Pool({ connectionString: DATABASE_URL, max: 5, connectionTimeoutMillis: 10000 })
-const app = await buildApp((sql, values) => pool.query(sql, values), JWT_SECRET ?? '', ENABLE_EVAL === 'true')
-const migration = await readFile(new URL('./migrations/001.sql', import.meta.url), 'utf8')
-await pool.query(migration)
+const webhookSecret = process.env.WEBHOOK_SECRET
+if (!webhookSecret) throw new Error('WEBHOOK_SECRET is required')
+const app = await buildApp((sql, values) => pool.query(sql, values), JWT_SECRET ?? '', ENABLE_EVAL === 'true', webhookSecret)
+for (const file of ['001.sql', '002.sql']) {
+  const migration = await readFile(new URL('./migrations/' + file, import.meta.url), 'utf8')
+  await pool.query(migration)
+}
 
 app.addHook('onClose', async () => pool.end())
 process.once('SIGTERM', () => app.close())
