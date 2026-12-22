@@ -1,5 +1,7 @@
 # Day 1 • Follow a request
 
+Line numbers refer to [the Day 1 version](https://github.com/parvvvv/tomato/tree/11e3109). See [Day 2](day2.md) for the new routes and updated startup code.
+
 Start in server.ts. It connects to Neon and gives src/app.ts a query function. With evaluation enabled, src/actors.ts accepts a batch, signs each identity and inserts the rows governed by migrations/001.sql. Paste one returned token into Swagger’s Authorize dialog and try GET /api/me. The server checks the signature before trusting the role.
 
 ## Setup files • Engineering

@@ -4,7 +4,7 @@ Open this folder in Antigravity. Use the integrated terminal from the project ro
 
 ## Day 1
 
-The API creates evaluation actors, signs their tokens and checks identity. PostgreSQL stores actors and PostGIS indexes restaurant pickup points. Dispatch and orders are scheduled for later days.
+The API creates evaluation actors, signs their tokens and checks identity. PostgreSQL stores actors and PostGIS indexes restaurant pickup points. Orders and mock payments are available below. Dispatch is scheduled for Day 3.
 
 | Path | What to read here |
 | --- | --- |
@@ -44,11 +44,52 @@ The server issues tokens for 24 hours. Only `ENABLE_EVAL=true` exposes the actor
 - `npm test` checks authentication, validation and a ten-metre PostGIS lookup. It creates a temporary schema inside a transaction and rolls back the changes. The test role needs permission to create schemas and enable PostGIS. PostGIS stays installed after the test.
 - The Day 1 AI feasibility check used Gemini in AI Studio with a synthetic response. The model requested `get_order` and reported no ETA when given a null value. The order support API is planned for Day 5.
 
+## Day 2 • Order a pizza
+
+[Read the line-by-line explanation](docs/day2.md). The public API uses synthetic actors and mock payments. The exercise uses integer paise and client-supplied unit prices because the brief supplies no menu. Tomato calculates the total.
+
+1. Follow Day 1 to create actors. Authorize with the **customer** token.
+2. POST `/api/orders` with a new `Idempotency-Key` such as `pizza-001`. Replace the restaurant ID below. Repeat the request to see the same ID. Changing the body with that key returns 409.
+3. Copy the returned order ID. GET `/api/orders/{id}` shows PLACED and paid=false. Only the buyer, the selected restaurant, an assigned rider or an admin can read it.
+
+```json
+{
+  "restaurant_id": "REPLACE_WITH_RESTAURANT_UUID",
+  "items": [{"name":"Pizza","quantity":2,"price":15000}],
+  "delivery": {"lat":28.6,"lng":77.2}
+}
+```
+
+### Simulate the provider
+
+Set `WEBHOOK_SECRET` in the private .env file to the competition test value. In the project terminal replace ORDER_UUID and use the returned total in paise. This example sends a mock payment to the public deployment. It uses Node’s built-in tools.
+
+```bash
+node --env-file=.env --input-type=module - ORDER_UUID 30000 <<'JS'
+import { createHmac, randomUUID } from 'node:crypto'
+const [order_id, amount] = process.argv.slice(2)
+const body = JSON.stringify({ id: randomUUID(), type: 'payment.succeeded', data: { order_id, amount: Number(amount) } })
+const t = Math.floor(Date.now() / 1000)
+const digest = createHmac('sha256', process.env.WEBHOOK_SECRET).update(t + '.' + body).digest('hex')
+const headers = { 'Content-Type': 'application/json', 'X-Signature': 't=' + t + ',v1=' + digest }
+const response = await fetch('https://tomato-parvvvv.onrender.com/api/payments/webhook', { method: 'POST', headers, body })
+console.log(response.status, await response.json())
+JS
+```
+
+The command loads the secret, reads your two arguments, builds one event with a fresh ID, gets the current time in seconds, signs time + dot + body, attaches the signature, posts those exact bytes and prints the reply. The server allows five minutes of clock difference. A bad signature returns 401, an incorrect amount 400 and a replay 409.
+
+### Let the restaurant cook
+
+GET the order again. Payment sets paid=true while the kitchen still sees PLACED. Switch Swagger authorization to the **restaurant** token. POST `/api/orders/{id}/status` with `{"status":"ACCEPTED"}` and then `{"status":"READY"}`. A skipped step returns 409. Only the assigned rider can advance READY → PICKED_UP → DELIVERED. Day 2 tests simulate assignment directly in the test schema.
+
+Use `{"status":"CANCELLED"}` as the customer while PLACED, or the restaurant or admin through READY. A late payment records receipt and flags reconciliation. Cancellation stays final. Refunds are outside the mock provider contract.
+
 ## Connect Antigravity to cloud PostgreSQL
 
 Use Node 22.18+ and npm. Install dependencies with `npm ci`. Run `npm run check` to verify types. Development, integration tests and deployment use cloud storage.
 
-For the server, supply a PostgreSQL database with PostGIS available. Copy `.env.example` to `.env`, set DATABASE_URL and generate a private JWT_SECRET with `openssl rand -hex 32`. Enable evaluation actors only for test environments. Use the direct Neon connection string (pooling off) with `sslmode=verify-full` for TLS certificate and hostname verification. Run `npm test` to exercise an isolated test schema. Run `npm run dev` and visit [Swagger UI](http://localhost:3000/docs).
+For the server, supply a PostgreSQL database with PostGIS available. Copy `.env.example` to `.env`, set DATABASE_URL and WEBHOOK_SECRET, then generate a private JWT_SECRET with `openssl rand -hex 32`. Enable evaluation actors only for test environments. Use the direct Neon connection string (pooling off) with `sslmode=verify-full` for TLS certificate and hostname verification. Run `npm test` to exercise an isolated test schema. Run `npm run dev` and visit [Swagger UI](http://localhost:3000/docs).
 
 On the cloud host run `npm ci --omit=dev` and `npm start`. Set the same variables in the hosting dashboard. Use a different JWT secret for each environment.
 
