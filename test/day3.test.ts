@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import test from 'node:test'
 import { buildApp } from '../src/app.ts'
-import { dispatchBatch } from '../src/dispatch.ts'
+import { dispatchBatch, dispatchWorker } from '../src/dispatch.ts'
 import { cloudDatabase } from './cloud.ts'
 
 type Actor = { id: string, token: string }
@@ -131,4 +131,34 @@ test('100 riders and 300 ready orders reserve exactly 200 slots', async t => {
       max(rider_load_count(rider_id)) AS peak FROM offers WHERE closed_at IS NULL
   `)
   assert.deepEqual(totals.rows[0], { reservations: 200, orders: 200, peak: 2 })
+})
+
+test('a replacement worker recovers a committed READY order', { timeout: 20000 }, async t => {
+  const query = await cloudDatabase(t)
+  const app = await buildApp(query, randomBytes(32).toString('hex'), true)
+  t.after(() => app.close())
+  const near = { lat: 28, lng: 77 }
+  const response = await app.inject({
+    method: 'POST', url: '/api/eval/actors',
+    payload: { riders: 1, rider_capacity: 1, customers: 1, restaurants: 1, near }
+  })
+  const { riders, customers, restaurants } = response.json()
+  const rider = riders[0]
+  await query(`
+    INSERT INTO orders(customer_id, restaurant_id, creation_key, items, delivery, total, payment_event, paid_at, status, ready_at)
+    VALUES ($1, $2, 'restart', '[]', '{}', 100, 'paid', now(), 'READY', now())
+  `, [customers[0].id, restaurants[0].id])
+  await dispatchBatch(query)
+  const headers = { authorization: 'Bearer ' + rider.token }
+  const path = '/api/riders/' + rider.id
+  await app.inject({ method: 'POST', url: path + '/location', headers, payload: near })
+  const worker = dispatchWorker(query)
+  t.after(() => worker.stop())
+  worker.wake()
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const inbox = await app.inject({ url: path + '/offers', headers })
+    if (inbox.json().offers.length === 1) return
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  assert.fail('The new worker did not recover the queued order')
 })

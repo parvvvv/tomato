@@ -4,7 +4,7 @@ Open this folder in Antigravity. Use the integrated terminal from the project ro
 
 ## Day 1
 
-The API creates evaluation actors, signs their tokens and checks identity. PostgreSQL stores actors and PostGIS indexes restaurant pickup points. Orders and mock payments are available below. Dispatch is scheduled for Day 3.
+The API creates evaluation actors, signs their tokens and checks identity. PostgreSQL stores actors and PostGIS indexes restaurant pickup points. Orders and mock payments are available below. See Day 3 for live rider offers.
 
 | Path | What to read here |
 | --- | --- |
@@ -81,9 +81,21 @@ The command loads the secret, reads your two arguments, builds one event with a 
 
 ### Let the restaurant cook
 
-GET the order again. Payment sets paid=true while the kitchen still sees PLACED. Switch Swagger authorization to the **restaurant** token. POST `/api/orders/{id}/status` with `{"status":"ACCEPTED"}` and then `{"status":"READY"}`. A skipped step returns 409. Only the assigned rider can advance READY → PICKED_UP → DELIVERED. Day 2 tests simulate assignment directly in the test schema.
+GET the order again. Payment sets paid=true while the kitchen still sees PLACED. Switch Swagger authorization to the **restaurant** token. POST `/api/orders/{id}/status` with `{"status":"ACCEPTED"}` and then `{"status":"READY"}`. A skipped step returns 409. Only the assigned rider can advance READY → PICKED_UP → DELIVERED. Use the Day 3 flow below to assign a rider.
 
 Use `{"status":"CANCELLED"}` as the customer while PLACED, or the restaurant or admin through READY. A late payment records receipt and flags reconciliation. Cancellation stays final. Refunds are outside the mock provider contract.
+
+## Day 3 • Dispatch a rider
+
+[Follow one order through the worker and SQL](docs/day3.md). Use the same restaurant, order and customer as Day 2. Create two riders with capacity two and keep their IDs and tokens.
+
+1. Before READY, authorize each rider in [Swagger](https://tomato-parvvvv.onrender.com/docs). POST `/api/riders/{id}/location` with `{"lat":28.601,"lng":77.2}` for the first rider and `{"lat":28.61,"lng":77.2}` for the second. These examples assume a restaurant at 28.6, 77.2. Keep sending the latest point every five seconds. Optional increasing integer `seq` values let the server ignore repeated or older readings.
+2. As the restaurant, mark the paid, accepted order READY. This queues it. A separate timer in the web service runs the PostgreSQL worker. It resumes pending jobs on startup.
+3. Authorize the nearest rider and GET `/api/riders/{id}/offers`. Look for your order in `{"offers":[{"offer_id":"…","order_id":"…"}]}`. Each live offer reserves a slot. The initial search uses a 3 km radius. After 60 seconds without a fresh ping, a rider becomes ineligible.
+4. POST `/api/riders/{id}/offers/{offerId}/accept` with that rider’s token and no body. A successful retry returns the same assignment. To test expiry, ignore the first offer and look for the next rider’s offer after 30 seconds. The expired ticket returns 409.
+5. Use the winning rider’s token for PICKED_UP and then DELIVERED through the status route. Delivery and cancellation free capacity. The customer can verify the rider ID by reading the order.
+
+Run `npm test` with the Neon settings below. The Day 3 tests race two workers and fill 200 slots with 300 ready orders. The full moving-rider simulation is scheduled separately.
 
 ## Connect Antigravity to cloud PostgreSQL
 
