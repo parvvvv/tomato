@@ -46,7 +46,7 @@ export function fail(statusCode: number, message: string): never {
   throw Object.assign(new Error(message), { statusCode })
 }
 
-export function registerOrders(app: FastifyInstance, query: Query) {
+export function registerOrders(app: FastifyInstance, query: Query, wake?: () => void) {
   app.post<{ Body: Checkout }>('/api/orders', { schema: { security, headers, body } }, async request => {
     const customer = await request.jwtVerify<Identity>()
     if (customer.role !== 'customer') fail(403, 'Customer required')
@@ -101,7 +101,10 @@ export function registerOrders(app: FastifyInstance, query: Query) {
             $3 = 'admin' OR ($3 = 'restaurant' AND restaurant_id::text = $4)))))
       ) RETURNING ${fields}
     `, [id, next, user.role, user.sub])
-    if (result.rows[0]) return result.rows[0]
+    if (result.rows[0]) {
+      if (next === 'READY') wake?.()
+      return result.rows[0]
+    }
     const lookup = await query('SELECT customer_id, restaurant_id, rider_id FROM orders WHERE id = $1', [id])
     const order = lookup.rows[0]
     if (!order) fail(404, 'Order not found')

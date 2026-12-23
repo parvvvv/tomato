@@ -1,35 +1,11 @@
 import assert from 'node:assert/strict'
 import { createHmac, randomBytes } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { cloudDatabase } from './cloud.ts'
 import test from 'node:test'
-import { Pool } from 'pg'
 import { buildApp } from '../src/app.ts'
 
 test('checkout, payment and order races on Neon', async t => {
-  assert.ok(process.env.DATABASE_URL)
-  const schema = 'day2_' + randomBytes(10).toString('hex')
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 4 })
-  await pool.query('CREATE SCHEMA ' + schema)
-  t.after(async () => {
-    try {
-      await pool.query('DROP SCHEMA ' + schema + ' CASCADE')
-    } finally {
-      await pool.end()
-    }
-  })
-  async function query(sql: string, values: unknown[] = []) {
-    const client = await pool.connect()
-    try {
-      await client.query('SET search_path TO ' + schema + ', public')
-      return await client.query(sql, values)
-    } finally {
-      client.release()
-    }
-  }
-  await pool.query('CREATE EXTENSION IF NOT EXISTS postgis')
-  for (const file of ['001.sql', '002.sql']) {
-    await query(await readFile('migrations/' + file, 'utf8'))
-  }
+  const query = await cloudDatabase(t)
   const secret = randomBytes(32).toString('hex')
   const app = await buildApp(query, randomBytes(32).toString('hex'), true, secret)
   t.after(() => app.close())
