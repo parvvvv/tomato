@@ -2,6 +2,34 @@
 
 Open this folder in Antigravity. Use the integrated terminal from the project root.
 
+## Feature status
+
+- [x] **M1 · API and access.** JWT roles, request validation, consistent errors, evaluation actor hook and Swagger at `/docs`.
+- [x] **M2 · Orders.** Idempotent checkout, legal status transitions and role-specific cancellation.
+- [x] **M3 · Rider location.** Latest-location upsert, PostGIS index, optional GPS sequence and 60-second offline cutoff.
+- [x] **M4 · Dispatch.** Asynchronous database queue, nearest eligible rider, 30-second offers, safe expiry, capacity checks and race tests.
+- [x] **M5 · Tracking.** Owner-only SSE with current order state, rider GPS and estimated time remaining.
+- [x] **M6 · Mock payments.** Signed webhook, timestamp tolerance, replay rejection and payment-gated kitchen acceptance.
+- [x] **M7 · AI support.** Live Gemini tool selection, owner-scoped database answers, delay classification and grounded fallback.
+- [x] **G1 · Integration tests.** 14 tests against isolated Neon schemas, including parallel dispatch and acceptance.
+- [x] **G2 · Load simulator.** Verified 200- and 300-order runs with 100 moving riders. The final 300-order run delivered all orders in 114 seconds with zero duplicate acceptances.
+- [x] **Bonus · Dispatch.** Compatible two-order batching, wider search during local demand spikes and per-route rate limiting.
+- [x] **Extra · Operations and demo.** Delay forecasts, admin metrics, dispatch history with observed skip reasons and a live one-button presentation.
+- [ ] **Production onboarding and payments.** Real signup/login and payment settlement are outside the evaluation build. The live environment uses synthetic actors and mock payments.
+
+See the [architecture diagram, data model and trade-offs](ARCHITECTURE.md).
+
+## AI usage log
+
+| Stage | Tool | How it was used | How the work was checked |
+| --- | --- | --- | --- |
+| Planning | OpenAI Codex | Broke the brief into milestones, reviewed edge cases and explained the code with the pizza walkthrough. The project author set the scope, chose the cloud services and exercised the Swagger flow. | Compared the plan with the required API contract and documented project decisions. |
+| Backend implementation and testing | OpenAI Codex | Assisted with Fastify routes, PostgreSQL/PostGIS migrations, dispatch locking, SSE, test fixtures and the load simulator. | TypeScript check, Neon integration tests and 200/300-order Render simulations. |
+| Support prototype and implementation | Google AI Studio, Gemini API and OpenAI Codex | Prototyped function calling with synthetic examples, then integrated Gemini as a selector for `get_order` and `explain_delay`. Codex assisted with authorization, output validation and fallback tests. | Tested forged tool calls and cross-customer access in Neon, and verified real Gemini and fallback responses on Render. |
+| Demo and documentation | OpenAI Codex | Assisted with the one-button page, Render deployment and the README, architecture and walkthroughs. | Ran the hosted demo from checkout to delivery with SSE and three observed Gemini tool calls. |
+
+At runtime, Gemini receives the customer question. The backend checks ownership, runs the allowed read-only lookup and writes the answer from current order data. Keys stay in private environment variables.
+
 ## Day 1
 
 The API creates evaluation actors, signs their tokens and checks identity. PostgreSQL stores actors and PostGIS indexes restaurant pickup points. Orders and mock payments are available below. See Day 3 for live rider offers.
@@ -42,7 +70,6 @@ The server issues tokens for 24 hours. Only `ENABLE_EVAL=true` exposes the actor
 
 - `npm run check` checks TypeScript without generating JavaScript.
 - `npm test` checks authentication, validation and a ten-metre PostGIS lookup. It creates an isolated cloud schema and drops it after each test. The test role needs permission to create schemas and enable PostGIS. PostGIS stays installed after the test.
-- The Day 1 AI feasibility check used Gemini in AI Studio with a synthetic response. The model requested `get_order` and reported no ETA when given a null value. Day 5 connects Gemini to the support API.
 
 ## Day 2 • Order a pizza
 
