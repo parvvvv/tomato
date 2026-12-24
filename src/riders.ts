@@ -41,6 +41,18 @@ export function registerRiders(app: FastifyInstance, query: Query) {
     return { updated: result.rows.length > 0 }
   })
 
+  app.get<{ Params: Rider }>('/api/riders/:id/route', {
+    schema: { security, params }, preHandler: verifyRider
+  }, async request => {
+    const result = await query(`
+      SELECT plan.stops FROM orders o JOIN rider_locations l ON l.rider_id = o.rider_id
+      CROSS JOIN LATERAL route_plan(o.rider_id, o.id, false) plan
+      WHERE o.rider_id = $1 AND o.status IN ('READY','PICKED_UP')
+        AND l.seen_at > now() - interval '60 seconds' LIMIT 1
+    `, [request.params.id])
+    return { stops: result.rows[0]?.stops ?? [] }
+  })
+
   app.get<{ Params: Rider }>('/api/riders/:id/offers', {
     schema: { security, params }, preHandler: verifyRider
   }, async request => {

@@ -34,7 +34,7 @@ test('nearest rider, expiry, competing workers and capacity on Neon', async t =>
   async function prepare(count: number) {
     await query(`
       INSERT INTO orders(customer_id, restaurant_id, creation_key, items, delivery, total, payment_event, paid_at, status, ready_at)
-      SELECT $1, $2, gen_random_uuid(), '[]', '{}', 100, gen_random_uuid(), now(), 'READY', now()
+      SELECT $1, $2, gen_random_uuid(), '[]', '{"lat":28.001,"lng":77}', 100, gen_random_uuid(), now(), 'READY', now()
       FROM generate_series(1, $3::integer)
     `, [customers[0].id, restaurants[0].id, count])
   }
@@ -120,7 +120,7 @@ test('100 riders and 300 ready orders reserve exactly 200 slots', async t => {
       INSERT INTO actors(id, role) VALUES (gen_random_uuid(), 'customer') RETURNING id
     )
     INSERT INTO orders(customer_id, restaurant_id, creation_key, items, delivery, total, payment_event, paid_at, status, ready_at)
-    SELECT buyer.id, kitchen.id, gen_random_uuid(), '[]', '{}', 100, gen_random_uuid(), now(), 'READY', now()
+    SELECT buyer.id, kitchen.id, gen_random_uuid(), '[]', '{"lat":28.001,"lng":77}', 100, gen_random_uuid(), now(), 'READY', now()
     FROM buyer, kitchen, generate_series(1,300)
   `)
   for (let round = 0; round < 10; round++) {
@@ -146,7 +146,7 @@ test('a replacement worker recovers a committed READY order', { timeout: 20000 }
   const rider = riders[0]
   await query(`
     INSERT INTO orders(customer_id, restaurant_id, creation_key, items, delivery, total, payment_event, paid_at, status, ready_at)
-    VALUES ($1, $2, 'restart', '[]', '{}', 100, 'paid', now(), 'READY', now())
+    VALUES ($1, $2, 'restart', '[]', '{"lat":28.001,"lng":77}', 100, 'paid', now(), 'READY', now())
   `, [customers[0].id, restaurants[0].id])
   await dispatchBatch(query)
   const headers = { authorization: 'Bearer ' + rider.token }

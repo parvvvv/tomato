@@ -4,6 +4,8 @@ import swagger from '@fastify/swagger'
 import swaggerUI from '@fastify/swagger-ui'
 import { registerActors, type Query } from './actors.ts'
 
+import { registerLimits } from './limits.ts'
+import { registerTracking } from './tracking.ts'
 import { registerRiders } from './riders.ts'
 import { registerOrders } from './orders.ts'
 import { registerPayments } from './payments.ts'
@@ -33,6 +35,8 @@ export async function buildApp(query: Query, secret: string, enableEval: boolean
     await query('SELECT 1', [])
     return { ok: true }
   })
+  registerLimits(app)
+  registerTracking(app, query)
   if (enableEval) registerActors(app, query)
 
   const security = [{ bearer: [] }]
