@@ -91,11 +91,38 @@ Use `{"status":"CANCELLED"}` as the customer while PLACED, or the restaurant or 
 
 1. Before READY, authorize each rider in [Swagger](https://tomato-parvvvv.onrender.com/docs). POST `/api/riders/{id}/location` with `{"lat":28.601,"lng":77.2}` for the first rider and `{"lat":28.61,"lng":77.2}` for the second. These examples assume a restaurant at 28.6, 77.2. Keep sending the latest point every five seconds. Optional increasing integer `seq` values let the server ignore repeated or older readings.
 2. As the restaurant, mark the paid, accepted order READY. This queues it. A separate timer in the web service runs the PostgreSQL worker. It resumes pending jobs on startup.
-3. Authorize the nearest rider and GET `/api/riders/{id}/offers`. Look for your order in `{"offers":[{"offer_id":"…","order_id":"…"}]}`. Each live offer reserves a slot. The initial search uses a 3 km radius. After 60 seconds without a fresh ping, a rider becomes ineligible.
+3. Authorize the nearest rider and GET `/api/riders/{id}/offers`. Look for your order in `{"offers":[{"offer_id":"…","order_id":"…"}]}`. Each live offer reserves a slot. The standard search uses a 3 km radius, with wider searches during surges. After 60 seconds without a fresh ping, a rider becomes ineligible.
 4. POST `/api/riders/{id}/offers/{offerId}/accept` with that rider’s token and no body. A successful retry returns the same assignment. To test expiry, ignore the first offer and look for the next rider’s offer after 30 seconds. The expired ticket returns 409.
 5. Use the winning rider’s token for PICKED_UP and then DELIVERED through the status route. Delivery and cancellation free capacity. The customer can verify the rider ID by reading the order.
 
 Run `npm test` with the Neon settings below. The Day 3 tests race two workers and fill 200 slots with 300 ready orders. The full moving-rider simulation is scheduled separately.
+
+## Day 4 • Live tracking and shared routes
+
+Run `node --env-file=.env simulate.mjs` from the project root with the competition webhook key configured. This sends two synthetic paid orders to the public API and moves one rider twice. It prints remaining seconds and checks that both deliveries complete. [Follow the code line by line](docs/day4.md).
+
+### Watch your order
+
+Use the buyer token and order ID from Day 2. Set CUSTOMER_TOKEN and ORDER_ID in the terminal. Open a second terminal for this stream while the rider moves.
+
+```bash
+curl -N -H "Authorization: Bearer $CUSTOMER_TOKEN" "https://tomato-parvvvv.onrender.com/api/orders/$ORDER_ID/track"
+```
+
+GET `/api/orders/{id}/track` uses server-sent events (SSE). A hypothetical update looks like this.
+
+```text
+event: order
+data: {"id":"order-uuid","status":"PICKED_UP","rider_id":"rider-uuid","seen_at":"2026-12-24T06:30:00Z","location":{"lat":28.61,"lng":77.2},"eta_seconds":150}
+```
+
+The stream sends a current snapshot, then changed snapshots sampled every 750 ms. Quick intermediate changes can merge into one update. Heartbeats arrive every 15 seconds. Reconnect with the buyer token for a fresh snapshot. Missing or stale GPS gives null location and ETA. Delivery gives zero seconds. Cancellation and delivery end the stream.
+
+### Dispatch and limits
+
+- GET `/api/riders/{id}/route` uses the assigned rider’s token. Stops contain order_id, action and cumulative seconds. An active route has at most two orders, subject to rider capacity. Compare both deliveries against solo estimates at offer and acceptance. The maximum extra time is 300 seconds per order. ETA uses 1.25 × straight-line distance, 25 km/h and 30 seconds per stop.
+- The worker normally searches 3 km. It expands to 5 km when nearby due orders exceed free slots by three or after five seconds. It expands to 8 km for a shortage of eight or after 15 seconds. Older due orders go first.
+- Per ten-second window, each API process allows 12 GPS writes and 300 requests per other route and method, keyed by authenticated actor or the request IP for anonymous calls. On HTTP 429 wait the number of seconds in Retry-After. Counters reset on restart.
 
 ## Connect Antigravity to cloud PostgreSQL
 
