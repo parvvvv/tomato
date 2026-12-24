@@ -41,7 +41,7 @@ export function registerOperations(app: FastifyInstance, query: Query) {
     const result = await query(`
       SELECT id, ready_at, last_dispatch_miss_at, COALESCE((
         SELECT json_agg(attempt ORDER BY offered_at DESC) FROM (
-          SELECT rider_id, offered_at, expires_at, closed_at, accepted_at, radius_m, distance_m,
+          SELECT rider_id, offered_at, expires_at, closed_at, accepted_at, radius_m, distance_m, nearer_riders,
             CASE
               WHEN accepted_at IS NOT NULL THEN 'accepted'
               WHEN closed_at IS NOT NULL AND closed_at < expires_at THEN 'closed_early'

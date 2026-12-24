@@ -125,6 +125,7 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS target_at timestamptz;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS last_dispatch_miss_at timestamptz;
 ALTER TABLE offers ADD COLUMN IF NOT EXISTS radius_m integer;
 ALTER TABLE offers ADD COLUMN IF NOT EXISTS distance_m integer;
+ALTER TABLE offers ADD COLUMN IF NOT EXISTS nearer_riders jsonb;
 CREATE INDEX IF NOT EXISTS recent_offers ON offers(offered_at DESC);
 
 CREATE OR REPLACE FUNCTION dispatch_batch() RETURNS integer LANGUAGE plpgsql AS $$
@@ -136,6 +137,7 @@ DECLARE
   backlog integer;
   free_slots integer;
   radius integer;
+  skipped jsonb;
 BEGIN
   FOR job IN
     SELECT o.id, a.pickup, o.ready_at FROM orders o JOIN actors a ON a.id = o.restaurant_id
@@ -159,7 +161,7 @@ BEGIN
       WHEN backlog >= free_slots + 3 OR job.ready_at <= now() - interval '5 seconds' THEN 5000
       ELSE 3000 END;
 
-    SELECT a.id, a.capacity, round(ST_Distance(l.position, job.pickup))::int AS distance_m INTO candidate
+    SELECT a.id, a.capacity, ST_Distance(l.position, job.pickup) AS distance_m INTO candidate
     FROM rider_locations l JOIN actors a ON a.id = l.rider_id
     LEFT JOIN (
       SELECT rider_id, count(*) AS used FROM occupied_slots GROUP BY rider_id
@@ -177,8 +179,29 @@ BEGIN
     IF FOUND AND rider_load_count(candidate.id) < least(candidate.capacity, 2)
        AND EXISTS (SELECT 1 FROM route_plan(candidate.id, job.id, true) WHERE extra_seconds <= 300) THEN
       deadline := clock_timestamp() + interval '30 seconds';
-      INSERT INTO offers(order_id, rider_id, expires_at, radius_m, distance_m)
-      VALUES (job.id, candidate.id, deadline, radius, candidate.distance_m);
+      -- Record observed exclusions for a bounded sample of closer riders.
+      SELECT COALESCE(jsonb_agg(
+        jsonb_build_object('rider_id', closer.id, 'distance_m', round(closer.metres),
+          'observed_reason', CASE
+            WHEN closer.seen_at <= clock_timestamp() - interval '60 seconds' THEN 'offline'
+            WHEN slots.used >= least(closer.capacity, 2) THEN 'full'
+            WHEN slots.used > 0 AND NOT EXISTS (
+              SELECT 1 FROM route_plan(closer.id, job.id, true) WHERE extra_seconds <= 300
+            ) THEN 'route_incompatible'
+            WHEN EXISTS (SELECT 1 FROM offers WHERE order_id = job.id AND rider_id = closer.id)
+              THEN 'previously_offered'
+            ELSE 'eligible_or_changed'
+          END) ORDER BY closer.metres, closer.id
+      ), '[]') INTO skipped
+      FROM (
+        SELECT a.id, a.capacity, l.seen_at, ST_Distance(l.position, job.pickup) AS metres
+        FROM rider_locations l JOIN actors a ON a.id = l.rider_id
+        WHERE a.id <> candidate.id AND ST_DWithin(l.position, job.pickup, candidate.distance_m)
+        ORDER BY metres, a.id LIMIT 5
+      ) closer
+      CROSS JOIN LATERAL (SELECT rider_load_count(closer.id) AS used) slots;
+      INSERT INTO offers(order_id, rider_id, expires_at, radius_m, distance_m, nearer_riders)
+      VALUES (job.id, candidate.id, deadline, radius, round(candidate.distance_m)::int, skipped);
     ELSE
       deadline := clock_timestamp() + interval '1 second';
       UPDATE orders SET last_dispatch_miss_at = clock_timestamp() WHERE id = job.id;

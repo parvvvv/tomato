@@ -49,7 +49,7 @@ The instructions help Gemini select a tool. Authentication, the fixed list of to
 | Code | Purpose |
 | --- | --- |
 | New SQL columns and index in `003.sql` | Store acceptance time, first estimated deadline, latest unsuccessful search, offer radius and pickup distance. Nullable columns support orders and offers created before this change. An index supports recent offer metrics. |
-| `dispatch_batch` | Calculates the winning rider's distance in the existing nearest-rider search. Stores it and the radius on the offer. An unsuccessful search updates one timestamp, limiting storage under repeated retries. |
+| `dispatch_batch` | Calculates the winning rider's distance in the existing nearest-rider search. Stores it and the radius on the offer. For up to five closer riders, it records the observed reason they were skipped, including stale GPS, full capacity, an incompatible route or a previous offer. A rider whose reason cannot be established is labeled eligible or changed. An unsuccessful search updates one timestamp, limiting storage under repeated retries. |
 | `accept_offer` | Stores the rider and deadline in the same database operation that accepts the offer. The initial route includes the live offer until acceptance is recorded. The existing order and rider locks protect it from concurrent accepts. |
 | `src/orders.ts` status update | Sets the preparation start time when the restaurant accepts a paid order. |
 | `current_eta` in `004.sql` | Combines orders with the rider's most recent ping. Delivered orders have zero seconds. For active rides, the same distance estimate used in tracking needs a ping younger than 60 seconds. |
@@ -86,7 +86,7 @@ The instructions help Gemini select a tool. Authentication, the fixed list of to
 | `pending`, `accepted` and `carrying` | Track the test's own orders, detect duplicate accepts and enforce each rider's reported capacity. Each mock trip lasts at least eight seconds so jobs overlap. |
 | Shutdown and output | Stop on failure or deadline. Check all orders were accepted and delivered and report the 95th percentile of observed time from sending READY to accepting an offer. This includes polling and network latency. |
 
-The competition run sends 300 orders over roughly 110 seconds. The last deliveries can arrive after the last order is placed. In the first 300-order run on Render, 100 riders accepted and delivered all 300 orders in 123 seconds with a maximum of two active orders per rider. The 95th percentile was 2.6 seconds from sending READY to successful acceptance. No order was accepted twice. These measurements describe the synthetic run.
+The competition run sends 300 orders over roughly 110 seconds. The last deliveries can arrive after the last order is placed. In the first 300-order run on Render, 100 riders accepted and delivered all 300 orders in 123 seconds with a maximum of two active orders per rider. The 95th percentile was 2.6 seconds from sending READY to successful acceptance. No order was accepted twice. The 200-order run delivered all 200 orders in 74 seconds with a 2.35-second 95th percentile and a maximum of two active orders per rider. These measurements describe the synthetic runs.
 
 ## Walkthrough answers
 

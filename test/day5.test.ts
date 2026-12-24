@@ -84,7 +84,11 @@ test('support enforces ownership before Gemini, rejects tool injection and repor
   assert.deepEqual(ops.json().delays, [{ delay_reason: 'awaiting_rider', delay_risk: 'unknown', orders: 1 }])
 
   const rider = actors.riders[0].id
-  await query(`INSERT INTO rider_locations VALUES ($1, ST_MakePoint(77.2, 28.6)::geography, now())`, [rider])
+  const offline = randomUUID()
+  await query("INSERT INTO actors (id, role, capacity) VALUES ($1, 'rider', 2)", [offline])
+  await query(`INSERT INTO rider_locations (rider_id, position, seen_at) VALUES
+    ($1, ST_MakePoint(77.2, 28.6)::geography, now() - interval '61 seconds'),
+    ($2, ST_MakePoint(77.2, 28.601)::geography, now())`, [offline, rider])
   await query('SELECT dispatch_batch()')
   const url = '/api/admin/orders/' + id + '/dispatch-history'
   assert.equal((await app.inject({ url, headers: buyer })).statusCode, 403)
@@ -93,7 +97,8 @@ test('support enforces ownership before Gemini, rejects tool injection and repor
   const [offer] = history.json().attempts
   assert.equal(offer.rider_id, rider)
   assert.equal(offer.radius_m, 3000)
-  assert.equal(offer.distance_m, 0)
+  assert.ok(offer.distance_m > 100 && offer.distance_m < 120)
+  assert.deepEqual(offer.nearer_riders, [{ rider_id: offline, distance_m: 0, observed_reason: 'offline' }])
   assert.equal(offer.outcome, 'pending')
   const ticket = await query('SELECT id FROM offers WHERE order_id = $1', [id])
   await query('SELECT accept_offer($1, $2)', [rider, ticket.rows[0].id])
