@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomato · Live pizza demo</title>
+<style>
+  :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; color: #28251f; background: #f8f5ee; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(1120px, 100%); margin: auto; padding: 36px clamp(18px, 4vw, 44px); }
+  header { display: flex; align-items: center; gap: 12px; font-size: 1.1rem; font-weight: 800; padding-bottom: 22px; border-bottom: 1px solid #ddd5c8; }
+  .brand { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: #f5ded2; }
+  .hero { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 22px; margin: 30px 0 26px; }
+  h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.03; letter-spacing: -.055em; margin: 0 0 10px; }
+  h2 { margin: 0; font-size: 1rem; }
+  p { margin: 0; color: #625b51; line-height: 1.45; }
+  button { border: 0; border-radius: 10px; padding: 12px 20px; background: #9e3025; color: white; font: inherit; font-weight: 750; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: progress; }
+  button:focus-visible { outline: 3px solid #db8e52; outline-offset: 4px; }
+  #run-note { margin-top: 8px; font-size: .8rem; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 16px; }
+  .card { background: #fffdf9; border: 1px solid #e5dccf; border-radius: 14px; padding: 19px; min-width: 0; }
+  .side { display: grid; align-content: start; gap: 16px; }
+  ol { list-style: none; margin: 14px 0 0; padding: 0; }
+  .step { display: grid; grid-template-columns: 38px minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eee8df; }
+  .step:last-child { border: 0; }
+  .icon { display: grid; place-items: center; font-size: 1.16rem; background: #f4efe7; width: 35px; height: 35px; border-radius: 9px; }
+  .step[data-done="true"] .icon { background: #e3ede2; }
+  .step strong { font-size: .9rem; }
+  .detail, .badge { font-size: .75rem; }
+  .detail { margin-top: 2px; }
+  .badge { color: #6c6356; }
+  .step[data-done="true"] .badge { color: #236047; font-weight: 750; }
+  .tracker { background: #f0f3eb; }
+  .eta { font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.05em; font-weight: 800; margin: 6px 0 0; }
+  .tracking-meta, #order-ref { font-size: .78rem; overflow-wrap: anywhere; margin-top: 6px; }
+  .support-item { margin-top: 13px; border-top: 1px solid #eee8df; padding-top: 10px; }
+  .support-item p { margin-top: 5px; font-size: .85rem; }
+  .support-item .label { color: #33624b; font-size: .72rem; font-weight: 750; }
+  #alert { color: #9e3025; margin-top: 12px; }
+  @media (max-width: 710px) { .grid { grid-template-columns: 1fr; } }
+</style>
+<main>
+  <header><span class="brand" aria-hidden="true">🍅</span> Tomato</header>
+  <div class="hero">
+    <div>
+      <h1>One pizza, from order to door</h1>
+      <p>Follow a synthetic order through the Tomato API.</p>
+    </div>
+    <div>
+      <button id="run" type="button">Run pizza demo</button>
+      <p id="run-note" role="status">Ready to start</p>
+    </div>
+  </div>
+  <div class="grid">
+    <section class="card" aria-labelledby="flow-title">
+      <h2 id="flow-title">Order timeline</h2>
+      <p id="order-ref">Order ID appears after checkout</p>
+      <ol id="steps"></ol>
+    </section>
+    <div class="side">
+      <section class="card tracker" aria-labelledby="tracking-title" aria-live="polite">
+        <h2 id="tracking-title">📍 Live tracking</h2>
+        <div id="eta" class="eta">—</div>
+        <p id="track">Waiting for order updates</p>
+        <p id="location" class="tracking-meta"></p>
+      </section>
+      <section class="card" aria-labelledby="support-title">
+        <h2 id="support-title">💬 Gemini support</h2>
+        <p id="support-empty" class="tracking-meta">Tool calls and their answers will appear here.</p>
+        <div id="support" aria-live="polite"></div>
+      </section>
+    </div>
+  </div>
+  <p id="alert" role="alert"></p>
+</main>
+<script>
+  const byId = id => document.getElementById(id)
+  const run = byId('run')
+  const steps = [
+    ['order', '🍕', 'Order placed'],
+    ['payment', '💳', 'Mock payment'],
+    ['kitchen', '👨‍🍳', 'Restaurant accepted'],
+    ['ready', '📦', 'Pizza ready'],
+    ['assigned', '🛵', 'Rider assigned'],
+    ['PICKED_UP', '🥡', 'Picked up'],
+    ['DELIVERED', '🏠', 'Delivered']
+  ]
+  const rows = new Map()
+
+  function element(tag, text, className) {
+    const node = document.createElement(tag)
+    node.textContent = text
+    if (className) node.className = className
+    return node
+  }
+
+  function reset() {
+    byId('steps').replaceChildren()
+    for (const [key, icon, title] of steps) {
+      const row = element('li', '', 'step')
+      const symbol = element('span', icon, 'icon')
+      symbol.setAttribute('aria-hidden', 'true')
+      const description = document.createElement('div')
+      const detail = element('p', '', 'detail')
+      const badge = element('span', 'Waiting', 'badge')
+      description.append(element('strong', title), detail)
+      row.append(symbol, description, badge)
+      byId('steps').append(row)
+      rows.set(key, { row, detail, badge })
+    }
+    byId('order-ref').textContent = 'Order ID appears after checkout'
+    byId('eta').textContent = '—'
+    byId('track').textContent = 'Waiting for order updates'
+    byId('location').textContent = ''
+    byId('support-empty').hidden = false
+    byId('support').replaceChildren()
+    byId('alert').textContent = ''
+  }
+
+  function markDone(key, message) {
+    const step = rows.get(key)
+    if (!step) return
+    step.row.dataset.done = 'true'
+    step.detail.textContent = message
+    step.badge.textContent = 'Done'
+  }
+
+  function show(event) {
+    if (event.kind === 'error') throw new Error(event.message)
+    if (event.orderId) byId('order-ref').textContent = 'Order ' + event.orderId
+    if (event.kind === 'tracking') {
+      byId('eta').textContent = event.eta == null ? '—' : event.eta + ' s'
+      byId('track').textContent = event.status === 'DELIVERED'
+        ? 'Delivered' : event.status.replaceAll('_', ' ') + ' · Estimated time remaining'
+      byId('location').textContent = event.location
+        ? 'Rider GPS · ' + event.location.lat.toFixed(4) + ', ' + event.location.lng.toFixed(4)
+        : ''
+      if (event.status === 'PICKED_UP') markDone('PICKED_UP', 'The rider has the pizza.')
+      if (event.status === 'DELIVERED') markDone('DELIVERED', 'Customer received the pizza.')
+      return
+    }
+    if (event.kind === 'support') {
+      byId('support-empty').hidden = true
+      const item = element('article', '', 'support-item')
+      const mode = event.source === 'gemini' ? 'Gemini' : 'Local fallback'
+      item.append(element('div', mode + ' → ' + event.tool, 'label'),
+        element('strong', event.question), element('p', event.answer))
+      byId('support').append(item)
+      return
+    }
+    markDone(event.kind, event.message)
+    byId('run-note').textContent = event.message
+  }
+
+  reset()
+  run.addEventListener('click', async () => {
+    reset()
+    run.disabled = true
+    byId('run-note').textContent = 'Starting the demo…'
+    try {
+      const response = await fetch('/demo/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error?.message ?? 'Could not start the demo.')
+      }
+      let buffer = ''
+      let complete = false
+      for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+        buffer += chunk
+        const lines = buffer.split('\n')
+        buffer = lines.pop()
+        for (const line of lines) {
+          if (!line) continue
+          const event = JSON.parse(line)
+          show(event)
+          if (event.kind === 'complete') complete = true
+        }
+      }
+      if (!complete) throw new Error('The demo ended before the last event arrived.')
+    } catch (error) {
+      byId('run-note').textContent = 'Demo stopped'
+      byId('alert').textContent = error.message
+    } finally {
+      run.disabled = false
+      run.textContent = 'Run another pizza'
+    }
+  })
+</script>

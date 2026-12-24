@@ -23,7 +23,7 @@ export function readTool(response: unknown): SupportTool | undefined {
   if (call.name === 'get_order' || call.name === 'explain_delay') return call.name
 }
 
-export function geminiRouter(key: string, model = 'gemini-3.5-flash-lite', send = fetch) {
+export function geminiRouter(key: string, model = 'gemini-3.5-flash-lite', send = fetch, timeoutMs = 2500) {
   const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent'
   return async (question: string) => {
@@ -31,7 +31,7 @@ export function geminiRouter(key: string, model = 'gemini-3.5-flash-lite', send 
       const response = await send(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        signal: AbortSignal.timeout(2500),
+        signal: AbortSignal.timeout(timeoutMs),
         redirect: 'error',
         body: JSON.stringify({
           systemInstruction: { parts: [{ text:

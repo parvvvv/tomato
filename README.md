@@ -126,6 +126,16 @@ The stream sends a current snapshot, then changed snapshots sampled every 750 ms
 
 ## Day 5 • Support, operations and cloud load test
 
+For the one-button presentation, open the [live Render demo](https://tomato-parvvvv.onrender.com/demo) and click **Run pizza demo**. Each step follows a successful API response. Live ETA comes from the tracking stream. The shared demo allows one run at a time and up to six starts per ten minutes. For local development, run `npm run dev` and open [the local demo](http://127.0.0.1:3000/demo). [Read how the presentation works](docs/demo.md).
+
+For a terminal walkthrough with one pizza, run this in Antigravity's terminal. It creates test identities, pays for the order with a signed mock webhook, assigns a rider, streams location and ETA updates, and shows three support calls. The script prints the tool and routing source for each support call. It keeps tokens, signatures and keys out of the output.
+
+```bash
+node --env-file=.env simulate.mjs --demo
+```
+
+If the cloud service uses local support routing, you can run the demo against the development API with the existing Neon and Gemini settings. Start `npm run dev` in one terminal, then run `TOMATO_API=http://127.0.0.1:3000/api node --env-file=.env simulate.mjs --demo` in a second terminal.
+
 Follow your pizza from support through dispatch and read each new file with the [Day 5 walkthrough](docs/day5.md).
 
 Use the buyer's bearer token to POST `/api/support/ask` with `{"order_id":"ORDER_UUID","question":"Why is my pizza late?"}`. The API returns `answer`, `tool`, `source` and `order` with status, ETA and delay evidence. Try “Where is my order?” with the same ID. Another buyer gets 404. If configured, the free Gemini model receives the question and picks one read-only tool. Tomato checks ownership and renders the answer from PostgreSQL. Use synthetic questions without personal information. Requests still work with local matching when the model is offline or returns an invalid call.
