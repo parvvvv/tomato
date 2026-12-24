@@ -63,6 +63,7 @@ async function ride(rider, index) {
   const path = '/riders/' + rider.id
   const carrying = new Map()
   let nextPing = Date.now()
+  let nextOfferPoll = nextPing
   let seq = 0
   while (!stopped) {
     const now = Date.now()
@@ -81,20 +82,23 @@ async function ride(rider, index) {
       carrying.delete(id)
       delivered.add(id)
     }
-    const { offers } = await call(path + '/offers', rider)
-    for (const offer of offers) {
-      const { order_id: id, offer_id: ticket } = offer
-      if (!pending.has(id)) continue
-      await call(path + '/offers/' + ticket + '/accept', rider, {})
-      assert.ok(!accepted.has(id), 'Duplicate acceptance for ' + id)
-      accepted.set(id, rider.id)
-      waits.push(Date.now() - pending.get(id))
-      carrying.set(id, Date.now() + 8000)
-      peak = Math.max(peak, carrying.size)
-      assert.ok(carrying.size <= rider.capacity, 'Rider capacity exceeded')
-      await update(id, rider, 'PICKED_UP')
+    if (now >= nextOfferPoll) {
+      nextOfferPoll = now + 2000
+      const { offers } = await call(path + '/offers', rider)
+      for (const offer of offers) {
+        const { order_id: id, offer_id: ticket } = offer
+        if (!pending.has(id)) continue
+        await call(path + '/offers/' + ticket + '/accept', rider, {})
+        assert.ok(!accepted.has(id), 'Duplicate acceptance for ' + id)
+        accepted.set(id, rider.id)
+        waits.push(Date.now() - pending.get(id))
+        carrying.set(id, Date.now() + 8000)
+        peak = Math.max(peak, carrying.size)
+        assert.ok(carrying.size <= rider.capacity, 'Rider capacity exceeded')
+        await update(id, rider, 'PICKED_UP')
+      }
     }
-    await wait(2000)
+    await wait(Math.max(0, Math.min(nextPing, nextOfferPoll) - Date.now()))
   }
 }
 
@@ -122,4 +126,3 @@ console.log(JSON.stringify({
   pings, peak_orders_per_rider: peak, elapsed_seconds: Math.round(clock() / 1000),
   ready_request_to_accept_ms_p95: waits[Math.ceil(waits.length * 0.95) - 1]
 }))
-

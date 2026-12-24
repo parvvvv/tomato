@@ -41,8 +41,8 @@ The server issues tokens for 24 hours. Only `ENABLE_EVAL=true` exposes the actor
 ## Verification
 
 - `npm run check` checks TypeScript without generating JavaScript.
-- `npm test` checks authentication, validation and a ten-metre PostGIS lookup. It creates a temporary schema inside a transaction and rolls back the changes. The test role needs permission to create schemas and enable PostGIS. PostGIS stays installed after the test.
-- The Day 1 AI feasibility check used Gemini in AI Studio with a synthetic response. The model requested `get_order` and reported no ETA when given a null value. The order support API is planned for Day 5.
+- `npm test` checks authentication, validation and a ten-metre PostGIS lookup. It creates an isolated cloud schema and drops it after each test. The test role needs permission to create schemas and enable PostGIS. PostGIS stays installed after the test.
+- The Day 1 AI feasibility check used Gemini in AI Studio with a synthetic response. The model requested `get_order` and reported no ETA when given a null value. Day 5 connects Gemini to the support API.
 
 ## Day 2 • Order a pizza
 
@@ -95,7 +95,7 @@ Use `{"status":"CANCELLED"}` as the customer while PLACED, or the restaurant or 
 4. POST `/api/riders/{id}/offers/{offerId}/accept` with that rider’s token and no body. A successful retry returns the same assignment. To test expiry, ignore the first offer and look for the next rider’s offer after 30 seconds. The expired ticket returns 409.
 5. Use the winning rider’s token for PICKED_UP and then DELIVERED through the status route. Delivery and cancellation free capacity. The customer can verify the rider ID by reading the order.
 
-Run `npm test` with the Neon settings below. The Day 3 tests race two workers and fill 200 slots with 300 ready orders. The full moving-rider simulation is scheduled separately.
+Run `npm test` with the Neon settings below. The Day 3 tests race two workers and fill 200 slots with 300 ready orders. Day 5 adds the full moving-rider simulation.
 
 ## Day 4 • Live tracking and shared routes
 
@@ -122,7 +122,24 @@ The stream sends a current snapshot, then changed snapshots sampled every 750 ms
 
 - GET `/api/riders/{id}/route` uses the assigned rider’s token. Stops contain order_id, action and cumulative seconds. An active route has at most two orders, subject to rider capacity. Compare both deliveries against solo estimates at offer and acceptance. The maximum extra time is 300 seconds per order. ETA uses 1.25 × straight-line distance, 25 km/h and 30 seconds per stop.
 - The worker normally searches 3 km. It expands to 5 km when nearby due orders exceed free slots by three or after five seconds. It expands to 8 km for a shortage of eight or after 15 seconds. Older due orders go first.
-- Per ten-second window, each API process allows 12 GPS writes and 300 requests per other route and method, keyed by authenticated actor or the request IP for anonymous calls. On HTTP 429 wait the number of seconds in Retry-After. Counters reset on restart.
+- Per ten-second window, each API process allows 12 GPS writes, four support questions and 300 requests per other route and method, keyed by authenticated actor or the request IP for anonymous calls. On HTTP 429 wait the number of seconds in Retry-After. Counters reset on restart.
+
+## Day 5 • Support, operations and cloud load test
+
+Follow your pizza from support through dispatch and read each new file with the [Day 5 walkthrough](docs/day5.md).
+
+Use the buyer's bearer token to POST `/api/support/ask` with `{"order_id":"ORDER_UUID","question":"Why is my pizza late?"}`. The API returns `answer`, `tool`, `source` and `order` with status, ETA and delay evidence. Try “Where is my order?” with the same ID. Another buyer gets 404. If configured, the free Gemini model receives the question and picks one read-only tool. Tomato checks ownership and renders the answer from PostgreSQL. Use synthetic questions without personal information. Requests still work with local matching when the model is offline or returns an invalid call.
+
+With a trusted admin JWT, GET `/api/admin/operations` for live rider, backlog, delay and dispatch time metrics. GET `/api/admin/orders/{id}/dispatch-history` for a single order's real offers and last unsuccessful search. Evaluation never issues admin tokens.
+
+Run the default simulation or the evaluation-sized run with these commands. By default both target the public Render API and create synthetic actors and orders.
+
+```bash
+node --env-file=.env load.mjs
+node --env-file=.env load.mjs 300
+```
+
+Set `TOMATO_API` to a different base ending in `/api` to test another deployment. Set `GEMINI_API_KEY` privately in the server environment for live classification. The optional `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`.
 
 ## Connect Antigravity to cloud PostgreSQL
 
