@@ -87,6 +87,7 @@ export function registerOrders(app: FastifyInstance, query: Query, wake?: () => 
     const id = request.params.id
     const result = await query(`
       UPDATE orders SET status = $2,
+        accepted_at = CASE WHEN $2 = 'ACCEPTED' THEN now() ELSE accepted_at END,
         ready_at = CASE WHEN $2 = 'READY' THEN now() ELSE ready_at END
       WHERE id = $1 AND (
         ($3 = 'restaurant' AND restaurant_id::text = $4 AND (

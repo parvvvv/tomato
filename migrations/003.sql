@@ -119,6 +119,14 @@ BEGIN
 END
 $$;
 
+-- A first estimate is a stable reference for later route updates.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS accepted_at timestamptz;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS target_at timestamptz;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS last_dispatch_miss_at timestamptz;
+ALTER TABLE offers ADD COLUMN IF NOT EXISTS radius_m integer;
+ALTER TABLE offers ADD COLUMN IF NOT EXISTS distance_m integer;
+CREATE INDEX IF NOT EXISTS recent_offers ON offers(offered_at DESC);
+
 CREATE OR REPLACE FUNCTION dispatch_batch() RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE
   job record;
@@ -151,7 +159,7 @@ BEGIN
       WHEN backlog >= free_slots + 3 OR job.ready_at <= now() - interval '5 seconds' THEN 5000
       ELSE 3000 END;
 
-    SELECT a.id, a.capacity INTO candidate
+    SELECT a.id, a.capacity, round(ST_Distance(l.position, job.pickup))::int AS distance_m INTO candidate
     FROM rider_locations l JOIN actors a ON a.id = l.rider_id
     LEFT JOIN (
       SELECT rider_id, count(*) AS used FROM occupied_slots GROUP BY rider_id
@@ -169,9 +177,11 @@ BEGIN
     IF FOUND AND rider_load_count(candidate.id) < least(candidate.capacity, 2)
        AND EXISTS (SELECT 1 FROM route_plan(candidate.id, job.id, true) WHERE extra_seconds <= 300) THEN
       deadline := clock_timestamp() + interval '30 seconds';
-      INSERT INTO offers(order_id, rider_id, expires_at) VALUES (job.id, candidate.id, deadline);
+      INSERT INTO offers(order_id, rider_id, expires_at, radius_m, distance_m)
+      VALUES (job.id, candidate.id, deadline, radius, candidate.distance_m);
     ELSE
       deadline := clock_timestamp() + interval '1 second';
+      UPDATE orders SET last_dispatch_miss_at = clock_timestamp() WHERE id = job.id;
     END IF;
     UPDATE orders SET retry_at = deadline WHERE id = job.id;
   END LOOP;
@@ -207,8 +217,13 @@ BEGIN
     UPDATE orders SET retry_at = accepted_time WHERE id = job.id;
     RETURN NULL;
   END IF;
+  UPDATE orders SET rider_id = person,
+    target_at = accepted_time + (
+      SELECT eta_seconds * interval '1 second' + interval '2 minutes'
+      FROM route_plan(person, job.id, true)
+    )
+  WHERE id = job.id;
   UPDATE offers SET accepted_at = accepted_time, closed_at = accepted_time WHERE id = ticket;
-  UPDATE orders SET rider_id = person WHERE id = job.id;
   RETURN job.id;
 END
 $$;

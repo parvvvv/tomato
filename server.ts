@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { Pool } from 'pg'
 import { dispatchWorker } from './src/dispatch.ts'
 import type { Query } from './src/actors.ts'
+import { geminiRouter } from './src/gemini.ts'
 import { buildApp } from './src/app.ts'
 
 const { DATABASE_URL, JWT_SECRET, ENABLE_EVAL, PORT } = process.env
@@ -11,8 +12,10 @@ const webhookSecret = process.env.WEBHOOK_SECRET
 if (!webhookSecret) throw new Error('WEBHOOK_SECRET is required')
 const query: Query = (sql, values) => pool.query(sql, values)
 const worker = dispatchWorker(query)
-const app = await buildApp(query, JWT_SECRET ?? '', ENABLE_EVAL === 'true', webhookSecret, worker.wake)
-for (const file of ['001.sql', '002.sql', '003.sql']) {
+const { GEMINI_API_KEY, GEMINI_MODEL } = process.env
+const supportRouter = GEMINI_API_KEY ? geminiRouter(GEMINI_API_KEY, GEMINI_MODEL) : undefined
+const app = await buildApp(query, JWT_SECRET ?? '', ENABLE_EVAL === 'true', webhookSecret, worker.wake, supportRouter)
+for (const file of ['001.sql', '002.sql', '003.sql', '004.sql']) {
   const migration = await readFile(new URL('./migrations/' + file, import.meta.url), 'utf8')
   await pool.query(migration)
 }

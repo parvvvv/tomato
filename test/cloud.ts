@@ -26,7 +26,7 @@ export async function cloudDatabase(t: TestContext) {
     }
   }
   await pool.query('CREATE EXTENSION IF NOT EXISTS postgis')
-  for (const file of ['001.sql', '002.sql', '003.sql']) {
+  for (const file of ['001.sql', '002.sql', '003.sql', '004.sql']) {
     await query(await readFile('migrations/' + file, 'utf8'))
   }
   return query

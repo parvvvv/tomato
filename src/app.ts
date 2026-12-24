@@ -4,13 +4,15 @@ import swagger from '@fastify/swagger'
 import swaggerUI from '@fastify/swagger-ui'
 import { registerActors, type Query } from './actors.ts'
 
+import { registerSupport, type SupportRouter } from './support.ts'
+import { registerOperations } from './operations.ts'
 import { registerLimits } from './limits.ts'
 import { registerTracking } from './tracking.ts'
 import { registerRiders } from './riders.ts'
 import { registerOrders } from './orders.ts'
 import { registerPayments } from './payments.ts'
 
-export async function buildApp(query: Query, secret: string, enableEval: boolean, webhookSecret?: string, wake?: () => void) {
+export async function buildApp(query: Query, secret: string, enableEval: boolean, webhookSecret?: string, wake?: () => void, supportRouter?: SupportRouter) {
   if (secret.length < 32) throw new Error('JWT_SECRET needs at least 32 characters')
   const app = Fastify({ ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   await app.register(jwt, { secret, sign: { expiresIn: '24h' } })
@@ -37,6 +39,8 @@ export async function buildApp(query: Query, secret: string, enableEval: boolean
   })
   registerLimits(app)
   registerTracking(app, query)
+  registerSupport(app, query, supportRouter)
+  registerOperations(app, query)
   if (enableEval) registerActors(app, query)
 
   const security = [{ bearer: [] }]

@@ -18,7 +18,7 @@ export function registerLimits(app: FastifyInstance) {
       caller = user.sub
     }
     const key = [caller, request.method, route].join('/')
-    const limit = route.endsWith('/location') ? 12 : 300
+    const limit = route.endsWith('/location') ? 12 : route === '/api/support/ask' ? 4 : 300
     const count = (counts.get(key) ?? 0) + 1
     counts.set(key, count)
     if (count > limit) {
