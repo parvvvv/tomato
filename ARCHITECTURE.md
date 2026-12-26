@@ -61,7 +61,7 @@ erDiagram
 
 ## AI support boundary
 
-The customer must own the order before the support handler calls Gemini. Gemini receives the support question and can choose `get_order` or `explain_delay`. The server rejects unknown tools, multiple calls and supplied arguments. It queries the order by the verified customer ID and validated order ID, then builds the reply from the database status, ETA and delay classification. Provider timeout or invalid output falls back to local intent matching. Support responses identify the routing source.
+The customer must own the order before the support handler calls Gemini. An input-scope check returns a brief scope reply for unrelated questions and cancellation or refund requests before they reach the model. Gemini receives the support question and can choose `get_order` or `explain_delay`. The server rejects unknown tools, multiple calls and supplied arguments. It queries the order by the verified customer ID and validated order ID, then builds the reply from the database status, ETA and delay classification. Provider timeout or invalid output falls back to local intent matching. Support responses identify the routing source.
 
 ## Trade-offs
 

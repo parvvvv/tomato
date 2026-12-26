@@ -165,7 +165,7 @@ If the cloud service uses local support routing, you can run the demo against th
 
 Follow your pizza from support through dispatch and read each new file with the [Day 5 walkthrough](docs/day5.md).
 
-Use the buyer's bearer token to POST `/api/support/ask` with `{"order_id":"ORDER_UUID","question":"Why is my pizza late?"}`. The API returns `answer`, `tool`, `source` and `order` with status, ETA and delay evidence. Try “Where is my order?” with the same ID. Another buyer gets 404. If configured, the free Gemini model receives the question and picks one read-only tool. Tomato checks ownership and renders the answer from PostgreSQL. Use synthetic questions without personal information. Requests still work with local matching when the model is offline or returns an invalid call.
+Use the buyer's bearer token to POST `/api/support/ask` with `{"order_id":"ORDER_UUID","question":"Why is my pizza late?"}`. The API returns `answer`, `tool`, `source` and `order` with status, ETA and delay evidence. Try “Where is my order?” with the same ID. Another buyer gets 404. If configured, the free Gemini model receives the question and picks one read-only tool. Tomato checks ownership and renders the answer from PostgreSQL. Use synthetic questions without personal information. Unrelated questions and requests to cancel or refund receive a scope reply with null tool and order fields before any model call. Supported questions still work with local matching when the model is offline or returns an invalid call.
 
 With a trusted admin JWT, GET `/api/admin/operations` for live rider, backlog, delay and dispatch time metrics. GET `/api/admin/orders/{id}/dispatch-history` for a single order's real offers and last unsuccessful search. Evaluation never issues admin tokens.
 

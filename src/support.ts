@@ -3,6 +3,18 @@ import type { Query } from './actors.ts'
 import type { SupportTool } from './gemini.ts'
 import { fail } from './orders.ts'
 
+const orderTopic = /\b(order|pizza|food|delivery|rider|driver|courier|restaurant|kitchen)\b/i
+const trackingQuestion = /\b(where|when|eta|status|track(?:ing)?|happening|how (?:much )?long(?:er)?|arriv(?:e|al|ing)|delivered|ready|on (?:the|its) way|pick(?:ed)? up|paid|payment)\b/i
+const shortTrackingQuestion = /^(?:eta|status|where(?: is|'s) it|when will it (?:arrive|be delivered)|how (?:much )?long(?:er)?(?: will it take)?|is it (?:ready|picked up|delivered|on the way)|why is it (?:late|delayed|taking so long))\s*[?.!]*$/i
+const changeRequest = /\b(cancel|refund)\b/i
+
+function isTrackingQuestion(value: string) {
+  const question = value.trim().replaceAll('’', "'")
+  if (changeRequest.test(question)) return false
+  return shortTrackingQuestion.test(question) ||
+    (orderTopic.test(question) && (trackingQuestion.test(question) || delayQuestion.test(question)))
+}
+
 const delayQuestion = /\b(late|delay(?:ed)?|taking so long|overdue)\b/i
 const reasons: Record<string, string> = {
   awaiting_payment: 'Payment is pending.',
@@ -21,7 +33,7 @@ export function registerSupport(app: FastifyInstance, query: Query, routeQuestio
   app.post<{ Body: { order_id: string, question: string } }>('/api/support/ask', {
     bodyLimit: 4096,
     schema: {
-      description: 'Ask for the status or delay reason of an order you own. The question may be sent to Gemini. Use synthetic data in evaluation.',
+      description: 'Ask about the status, ETA or delay of your order. Off-topic questions get a scope reply. Supported questions may be sent to Gemini.',
       security: [{ bearer: [] }],
       body: {
         type: 'object', required: ['order_id', 'question'], additionalProperties: false,
@@ -38,6 +50,13 @@ export function registerSupport(app: FastifyInstance, query: Query, routeQuestio
     const scope = [order_id, sub]
     const owned = await query('SELECT 1 FROM orders WHERE id = $1 AND customer_id = $2', scope)
     if (!owned.rows.length) fail(404, 'Order not found')
+
+    if (!isTrackingQuestion(question)) {
+      return {
+        answer: 'I can only help with the status, ETA or delay of your order.',
+        tool: null, source: 'local', order: null
+      }
+    }
 
     const requested = await routeQuestion?.(question)
     const valid = requested === 'get_order' || requested === 'explain_delay'
